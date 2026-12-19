@@ -1271,9 +1271,9 @@ func getRateLimitConfig(isVision bool) RateLimitConfig {
 
 // createLLM creates the appropriate LLM client based on the provider
 func createLLM() (llms.Model, error) {
-	if strings.ToLower(llmProvider) != "ollama" {
-		if temperature := os.Getenv("LLM_TEMPERATURE"); temperature != "" {
-			log.Warn("LLM_TEMPERATURE only applies when LLM_PROVIDER=ollama; ignoring")
+	if provider := strings.ToLower(llmProvider); provider != "ollama" {
+		if temperature := os.Getenv("LLM_TEMPERATURE"); temperature != "" && provider != "openai" {
+			log.Warn("LLM_TEMPERATURE only applies when LLM_PROVIDER=ollama or openai; ignoring")
 		}
 		for _, name := range []string{"LLM_MAX_TOKENS", "OLLAMA_KEEP_ALIVE", "OLLAMA_THINK"} {
 			if value := os.Getenv(name); value != "" {
@@ -1330,8 +1330,13 @@ func createLLM() (llms.Model, error) {
 			return nil, err
 		}
 
+		var model llms.Model = llm
+		if temperature := openAITemperature(); temperature != nil {
+			model = temperatureLLM{Model: llm, temperature: *temperature}
+		}
+
 		// Apply rate limiting with isVision=false
-		return NewRateLimitedLLM(llm, getRateLimitConfig(false)), nil
+		return NewRateLimitedLLM(model, getRateLimitConfig(false)), nil
 	case "ollama":
 		host := os.Getenv("OLLAMA_HOST")
 		if host == "" {
